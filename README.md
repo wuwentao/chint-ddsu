@@ -95,7 +95,7 @@ single source of truth in [`registers.py`](custom_components/chint_ddsu/register
 | -------------- | -------- | ---- | ------------ | ---------------- | --------- | ---------------- |
 | Voltage        | `0x2000` | V    | voltage      | measurement      | 1         | 0.5              |
 | Current        | `0x2002` | A    | current      | measurement      | 2         | 0.02             |
-| Active power   | `0x2004` | W    | power        | measurement      | 0         | 5.0              |
+| Active power   | `0x2004` | kW¹  | power        | measurement      | 3         | 0.005            |
 | Reactive power | `0x2006` | kW¹  | power        | measurement      | 3         | 0.005            |
 | Apparent power | `0x2008` | kW¹  | power        | measurement      | 3         | 0.005            |
 | Power factor   | `0x200A` | —    | power_factor | measurement      | 2         | 0.01             |
@@ -106,9 +106,13 @@ All values are IEEE-754 float32 stored in two consecutive holding registers,
 big-endian with the high word first (register `N` = high word, `N+1` = low word),
 matching the Home Assistant modbus default and the values the meter reports today.
 
-¹ **Reactive and apparent power keep the `kW` unit and `power` device class from
-the original YAML on purpose**, so their long-term statistics stay on one
-continuous series. The physically correct units are `var` and `VA`; switching
+¹ **Active, reactive and apparent power all use the `kW` unit and `power` device
+class.** The meter reports P/Q/S natively in kW (consecutive float32 registers
+sharing one unit). The original YAML mislabeled active power as `W` with a coarse
+`5.0`/precision-0 deadband, so any sub-kW load rounded to 0 and never updated;
+this integration corrects it to `kW`. The stored numeric values are unchanged, so
+recorder history stays on one continuous series — only the unit label changes.
+The physically correct units for reactive/apparent are `var` and `VA`; switching
 them is an optional follow-up that would start a fresh statistics series (see the
 note in `registers.py`).
 

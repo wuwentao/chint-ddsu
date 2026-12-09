@@ -29,7 +29,7 @@
           "scan_interval": "扫描间隔（秒）",
           "voltage": "电压死区 (V)",
           "current": "电流死区 (A)",
-          "active_power": "有功功率死区 (W)",
+          "active_power": "有功功率死区 (kW)",
           "reactive_power": "无功功率死区 (kW)",
           "apparent_power": "视在功率死区 (kW)",
           "power_factor": "功率因数死区",

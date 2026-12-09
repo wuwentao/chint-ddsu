@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 from homeassistant.const import CONF_SCAN_INTERVAL
@@ -12,7 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chint_ddsu.const import CONF_DEADBANDS, DOMAIN
 from custom_components.chint_ddsu.coordinator import DDSU666Coordinator
-from tests.common import ENTRY_DATA, TEST_UNIQUE_ID
+from tests.common import ENTRY_DATA, TEST_UNIQUE_ID, SlaveKwargFakeModbusClient
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -33,7 +34,7 @@ async def test_update_success(
 
     assert data["voltage"] == 220.1
     assert data["current"] == 1.23
-    assert data["active_power"] == 270.0
+    assert data["active_power"] == 0.265  # kW, native unit (see registers.py)
     assert data["power_factor"] == 0.98
     assert data["frequency"] == 50.0
     assert data["total_energy"] == 12345.67
@@ -147,3 +148,23 @@ async def test_unique_id_and_shutdown(
 
     await coordinator.async_shutdown()
     assert mock_coordinator_client.closed is True
+
+
+async def test_update_uses_slave_kwarg_on_legacy_pymodbus(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+) -> None:
+    """On pre-3.10 pymodbus the coordinator uses the legacy ``slave`` keyword."""
+    config_entry.add_to_hass(hass)
+    legacy_client = SlaveKwargFakeModbusClient()
+    with patch(
+        "custom_components.chint_ddsu.coordinator.AsyncModbusTcpClient",
+        return_value=legacy_client,
+    ):
+        coordinator = DDSU666Coordinator(hass, config_entry)
+        data = await coordinator._async_update_data()
+
+    assert coordinator._id_kwarg == "slave"
+    assert data["voltage"] == 220.1
+    # Both batched reads carried the device id through the legacy keyword.
+    assert legacy_client.read_calls == [(0x2000, 16, 1), (0x4000, 2, 1)]
