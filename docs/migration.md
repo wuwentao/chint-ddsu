@@ -1,8 +1,9 @@
 # Migration & database-shrink runbook
 
 How to move the Chint DDSU666 from Home Assistant's built-in `modbus:` YAML to
-this integration **without losing any history**, and how to reclaim the database
-space the old write-churn already consumed.
+this integration **without losing any history**, ending on this integration's
+clean `sensor.ddsu666_*` entity ids, and how to reclaim the database space the
+old write-churn already consumed.
 
 [简体中文](migration.zh-Hans.md)
 
@@ -19,37 +20,54 @@ The recorder does **not** key history to the entity registry. It stores each row
 against a `metadata_id`, and `states_meta` maps a unique `entity_id` _string_ to
 that id (statistics work the same way through `statistics_meta.statistic_id`).
 
-Consequences that make a clean migration possible:
+Two recorder behaviours make a zero-SQL migration onto the clean ids possible:
 
-- Deleting an entity from the registry does **not** delete its `states_meta` row
-  or any history. The rows become "orphaned" but stay in the database.
-- When Home Assistant records a state under an `entity_id` string that already
-  has a `states_meta` row, it **reuses that existing `metadata_id`**. So if the
-  new integration's entities record under your old entity ids, every old row
-  reattaches to the same series — no data is moved and no SQL is needed.
+- **In-place rename.** When you change an entity's entity id in the UI, the
+  recorder renames its `states_meta` row (and `statistics_meta` for statistics)
+  **in place** — every history row keeps its `metadata_id`, so the whole series
+  moves to the new id with no row copying — **but only while the new id has no
+  history of its own**. If the target id already has a `states_meta` row, the
+  recorder refuses to merge, logs `Cannot migrate history ... already in use`,
+  and leaves the two series split. (Source: `recorder/table_managers/states_meta.py`
+  `update_metadata`; statistics in `statistics_meta.py` `update_statistic_id`.)
+- **Reuse on record.** When Home Assistant records a state under an `entity_id`
+  string that already has a `states_meta` row, it **reuses that existing
+  `metadata_id`** instead of creating a new one.
 
-The migration below is built entirely on that reuse: free the old entity-id
-strings, then make the new entities adopt them.
+The migration uses both. First it **renames the live meter entity to the clean
+id**: the in-place rename carries all existing history onto the clean id while
+that id is still empty. Then this integration **adopts the same clean id**, and
+reuse-on-record keeps every new reading on the same series.
+
+> **The one rule that matters: rename first, swap last.** The clean
+> `sensor.ddsu666_*` id has to receive the old history by in-place rename
+> **before** anything records under it. If you add this integration first, it
+> writes fresh rows under the clean id, the id is no longer empty, and the
+> in-place rename is refused — from then on only the destructive
+> [SQL fallback](#fallback-offline-entity-id-remap) can recombine the two series.
+> So do the renames in step 3 **before** you remove the YAML meter (step 4) and
+> add the integration (step 7).
 
 ## Entity-id mapping
 
-Your built-in `modbus:` sensors, the integration's default entity ids, and the
-target you want after migration:
+Your built-in `modbus:` sensors and the clean id each one becomes. The clean id
+is both the rename target in step 3 and this integration's default id in step 7:
 
-| Measurement     | Old YAML entity id                      | New default entity id           | Target (rename to)                      |
-| --------------- | --------------------------------------- | ------------------------------- | --------------------------------------- |
-| A-phase voltage | `sensor.axiang_dian_ya`                 | `sensor.ddsu666_voltage`        | `sensor.axiang_dian_ya`                 |
-| A-phase current | `sensor.axiang_dian_liu`                | `sensor.ddsu666_current`        | `sensor.axiang_dian_liu`                |
-| Active power    | `sensor.shun_shi_zong_you_gong_gong_lu` | `sensor.ddsu666_active_power`   | `sensor.shun_shi_zong_you_gong_gong_lu` |
-| Reactive power  | `sensor.shun_shi_zong_wu_gong_gong_lu`  | `sensor.ddsu666_reactive_power` | `sensor.shun_shi_zong_wu_gong_gong_lu`  |
-| Apparent power  | `sensor.shun_shi_zong_shi_zai_gong_lu`  | `sensor.ddsu666_apparent_power` | `sensor.shun_shi_zong_shi_zai_gong_lu`  |
-| Power factor    | `sensor.zong_gong_gong_lu_yin_shu`      | `sensor.ddsu666_power_factor`   | `sensor.zong_gong_gong_lu_yin_shu`      |
-| Grid frequency  | `sensor.dian_wang_pin_lu`               | `sensor.ddsu666_frequency`      | `sensor.dian_wang_pin_lu`               |
-| Total energy    | `sensor.you_gong_zong_dian_neng`        | `sensor.ddsu666_total_energy`   | `sensor.you_gong_zong_dian_neng`        |
+| Measurement     | Old YAML entity id                      | Clean entity id (rename target & new default) |
+| --------------- | --------------------------------------- | --------------------------------------------- |
+| A-phase voltage | `sensor.axiang_dian_ya`                 | `sensor.ddsu666_voltage`                      |
+| A-phase current | `sensor.axiang_dian_liu`                | `sensor.ddsu666_current`                      |
+| Active power    | `sensor.shun_shi_zong_you_gong_gong_lu` | `sensor.ddsu666_active_power`                 |
+| Reactive power  | `sensor.shun_shi_zong_wu_gong_gong_lu`  | `sensor.ddsu666_reactive_power`               |
+| Apparent power  | `sensor.shun_shi_zong_shi_zai_gong_lu`  | `sensor.ddsu666_apparent_power`               |
+| Power factor    | `sensor.zong_gong_gong_lu_yin_shu`      | `sensor.ddsu666_power_factor`                 |
+| Grid frequency  | `sensor.dian_wang_pin_lu`               | `sensor.ddsu666_frequency`                    |
+| Total energy    | `sensor.you_gong_zong_dian_neng`        | `sensor.ddsu666_total_energy`                 |
 
 The `ddsu666_` prefix comes from the **Device name** you enter (`DDSU666`
-slugified). If you name the device differently, the new default ids change
-accordingly; the target column — your old ids — does not.
+slugified) combined with each sensor's key. Keep the device name `DDSU666` so the
+step-7 defaults land exactly on the ids you rename to in step 3. If you choose a
+different device name, use that same slug consistently in both steps.
 
 ## 0. Back up
 
@@ -77,6 +95,19 @@ WHERE entity_id IN (
 );
 ```
 
+Confirm the clean target ids are **not yet present** — the in-place rename in
+step 3 only works while they are empty. This query must return **no rows**:
+
+```sql
+SELECT metadata_id, entity_id
+FROM states_meta
+WHERE entity_id LIKE 'sensor.ddsu666_%';
+```
+
+If any clean id already exists (for example you added the integration earlier),
+stop and use the [fallback](#fallback-offline-entity-id-remap) instead — the
+zero-SQL path needs the clean ids empty.
+
 Confirm the energy sensor's long-term statistics key equals its entity id (it
 should; a mismatch only happens if the entity was renamed earlier while the
 recorder was off, which the fallback handles):
@@ -93,55 +124,78 @@ Do the whole sequence once against a **copy** before touching production:
 
 1. Copy the backup's database into a scratch Home Assistant of the **same
    version** as production.
-2. Run steps 3–7 there.
+2. Run steps 3–8 there.
 3. Open each sensor's **History** and confirm the line is continuous across the
    cutover, and that the energy dashboard statistics are unbroken.
 
 Only proceed on production once the dry run is clean.
 
-## 3. Remove the YAML `modbus:` meter
+## 3. Rename the live meter entities to the clean ids (the history move)
+
+Do this **while the YAML `modbus:` meter is still running** — the entities are
+then live and fully renamable — and **before** removing the YAML or adding this
+integration.
+
+For each row in the mapping table: Settings → Devices & services → **Entities** →
+open the old entity → settings (gear) → **Entity ID**, and change it to the
+matching **clean id**. (These modbus sensors have unique ids, so the Entity ID
+field is editable.) Because the clean id has no history yet — you confirmed that
+in step 1 — the recorder renames its `states_meta` row **in place**, and every
+historical row, plus the energy sensor's long-term statistics, moves onto the
+clean id. No data is copied and no SQL runs.
+
+After the rename the still-running modbus entity keeps recording under the clean
+id (the recorder reuses the same `metadata_id`), so history stays continuous
+right through the change.
+
+Verify (read-only) that the clean ids now carry the history and the old ids are
+gone:
+
+```sql
+SELECT metadata_id, entity_id
+FROM states_meta
+WHERE entity_id LIKE 'sensor.ddsu666_%';
+```
+
+## 4. Remove the YAML `modbus:` meter
 
 Delete (or comment out) the DDSU666 `modbus:` block from `configuration.yaml`.
 Leave any unrelated `modbus:` devices intact.
 
-## 4. Restart Home Assistant
+## 5. Restart Home Assistant
 
-Settings → System → **Restart**. The eight modbus sensors become `unavailable`
-and then unknown entities; their `states_meta` rows and all history **remain** in
-the database.
+Settings → System → **Restart**. The eight meter sensors (now carrying the clean
+ids) become `unavailable`; their `states_meta` rows and all history **remain** in
+the database under the clean ids.
 
-## 5. Delete the eight orphaned registry entries
+## 6. Delete the orphaned registry entries
 
-Settings → Devices & services → **Entities**. For each old entity id in the
-mapping table, open it and choose **Delete** (only possible because the entity is
-no longer provided). This frees the entity-id _string_ in the registry. It does
-**not** touch the recorder's `states_meta` / history rows.
+Settings → Devices & services → **Entities**. For each clean id, open it and
+choose **Delete** (only possible now that the old modbus integration no longer
+provides it). This frees the entity-id _string_ in the **registry** so this
+integration can claim it. It does **not** touch the recorder's `states_meta` /
+history rows — those keep the clean id and all history.
 
-## 6. Add and configure this integration
+## 7. Add and configure this integration
 
 Settings → Devices & services → **Add integration → Chint DDSU666 Energy Meter**.
 Enter the gateway host (`<GATEWAY_IP>`), port (`<PORT>`, default `502`), slave id
-(`1`), and scan interval. Keep the **Device name** as `DDSU666` so the new default
-ids match the mapping table.
+(`1`), and scan interval. Keep the **Device name** as `DDSU666` so the new
+entities are created with exactly the clean ids from the mapping table.
 
-The new entities appear as `sensor.ddsu666_*`. For each, open the entity →
-settings (gear) → **Entity ID**, and rename it to the matching **target** id from
-the mapping table. Because you freed those strings in step 5, the rename succeeds,
-and from the next poll onward the new entity records under the old id — so the
-recorder reuses the old `metadata_id` and the history is continuous.
+The new entities are born as `sensor.ddsu666_*`. Because those `states_meta` rows
+still exist (step 6 freed only the registry string), the first poll records under
+the existing `metadata_id` — so old and new history form one continuous series
+under the clean ids, with no SQL and no further rename needed.
 
-Rename promptly after adding, before long-term statistics compile under the new
-default ids (statistics are compiled roughly every five minutes). If a few interim
-rows do land under a `sensor.ddsu666_*` id, they are harmless orphans; the main
-series stays intact.
+## 8. Verify (read-only)
 
-## 7. Verify (read-only)
-
-- Each sensor's **History** spans old and new data with no gap at the cutover.
+- Each sensor's **History** spans old and new data with no gap at the cutover,
+  under the clean `sensor.ddsu666_*` ids.
 - The energy sensor's **statistics** (Energy dashboard / long-term graph) continue
   across the cutover.
-- Re-run the step 1 queries: the old entity ids still resolve to the same
-  `metadata_id`s, now fed by the new integration.
+- Re-run the step-3 query: the clean ids resolve to the same `metadata_id`s you
+  noted in step 1, now fed by this integration.
 
 ## Shrinking the database
 
@@ -165,36 +219,41 @@ ongoing growth by roughly 10–50×. To reclaim space already used:
 
 ## Fallback: offline entity-id remap
 
-Only needed if you must **combine** two already-existing histories (for example a
-`sensor.ddsu666_*` series accumulated before you renamed). Home Assistant never
-auto-merges two histories, so this is a manual, destructive, backup-gated edit.
+Only needed if you cannot use the zero-SQL path — typically because a clean
+`sensor.ddsu666_*` id already accrued its own history (you added the integration
+before migrating), so the in-place rename was refused and you must **combine** two
+existing series. Home Assistant never auto-merges two histories, so this is a
+manual, destructive, backup-gated edit.
+
+If the interim clean-id series is small, you can often stay zero-SQL instead:
+remove the integration so the clean-id entity is no longer provided, purge that id
+with **Developer Tools → Services → `recorder.purge_entities`** (entity id
+`sensor.ddsu666_*`), and once the step-1 "no rows" check passes again, resume from
+step 3. Use the SQL below only when you must keep the data in both series.
 
 1. Take a fresh full backup.
 2. **Stop Home Assistant completely** (not just a restart) so the database is not
    in use.
-3. With `sqlite3` on `home-assistant_v2.db`, remap the string, respecting the
-   `UNIQUE` constraint on `states_meta.entity_id` — the target must not already
-   exist, so delete or rename the conflicting row first. For example, to fold an
-   interim series into the old id:
+3. With `sqlite3` on `home-assistant_v2.db`, fold the two series together,
+   respecting the `UNIQUE` constraint on `states_meta.entity_id`. Repoint the old
+   id's rows onto the clean id's `metadata_id`, then delete the now-empty old
+   `states_meta` row:
 
    ```sql
-   -- Inspect both rows first.
+   -- Inspect both rows first and note the two metadata_id values.
    SELECT metadata_id, entity_id FROM states_meta
    WHERE entity_id IN ('sensor.ddsu666_voltage', 'sensor.axiang_dian_ya');
 
-   -- If the old id row no longer exists, simply rename the interim one:
-   UPDATE states_meta
-   SET entity_id = 'sensor.axiang_dian_ya'
-   WHERE entity_id = 'sensor.ddsu666_voltage';
+   -- Move the old history onto the clean id's metadata_id, then drop the empty row.
+   UPDATE states SET metadata_id = <clean_metadata_id>
+   WHERE metadata_id = <old_metadata_id>;
+   DELETE FROM states_meta WHERE metadata_id = <old_metadata_id>;
    ```
 
-   If both rows exist you cannot rename onto the other; repoint the child rows
-   (`UPDATE states SET metadata_id = <old_id> WHERE metadata_id = <interim_id>`)
-   and then delete the now-empty interim `states_meta` row. Do the equivalent for
-   `statistics_meta` / `statistics` / `statistics_short_term` if you need to fold
-   statistics.
+   Do the equivalent for `statistics` / `statistics_short_term` / `statistics_meta`
+   (source `recorder`) if you need to fold the energy sensor's statistics.
 
-4. Start Home Assistant and verify as in step 7.
+4. Start Home Assistant and verify as in step 8.
 
-Because the primary procedure frees the old ids _before_ the new entities ever
-record, you normally never need this fallback.
+Because the primary procedure moves history onto the clean id _before_ this
+integration ever records, you normally never need this fallback.
