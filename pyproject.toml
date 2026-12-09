@@ -1,0 +1,87 @@
+[project]
+name = "chint-ddsu"
+# Placeholder only. The released version lives in
+# custom_components/chint_ddsu/manifest.json (bumped on release).
+version = "0.0.0"
+description = "Home Assistant custom integration for the Chint DDSU666 single-phase energy meter."
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "MIT" }
+
+# Development and test dependencies (PEP 735), installed with `uv sync`.
+# The runtime requirement (pymodbus) is declared in the integration manifest;
+# it is repeated in the `test` group so the test harness can import it.
+[dependency-groups]
+dev = ["ruff==0.16.1", "pre-commit==4.7.0", "codespell==2.4.3"]
+test = [
+  "pytest-homeassistant-custom-component>=0.13.300",
+  "pytest-cov>=7.0.0",
+  "pymodbus>=3.7",
+]
+
+[tool.uv]
+# A Home Assistant custom component, not a buildable/publishable package.
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "-o asyncio_default_fixture_loop_scope=function --strict-markers"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ALL"]
+preview = true
+ignore = [
+  "missing-type-self",
+  "missing-copyright-notice",
+  "incorrect-blank-line-before-class",
+  "multi-line-summary-second-line",
+  "raw-string-in-exception",
+  "f-string-in-exception",
+  "boolean-type-hint-positional-argument",
+  "boolean-default-value-positional-argument",
+  "boolean-positional-value-in-call",
+  "if-exp-instead-of-or-operator",
+  "error-suffix-on-exception-name",
+  "compare-to-empty-string",
+  "too-many-return-statements",
+  "too-many-branches",
+  "unused-async",
+  "raise-vanilla-args",
+  "non-empty-init-module",
+  # pydoclint "document every return/raise/yield" sections are not the Home
+  # Assistant docstring style, which the rest of the integration follows.
+  "docstring-missing-returns",
+  "docstring-missing-exception",
+  "docstring-missing-yields",
+  # Preview rule: the Modbus connect+read sequence is one cohesive block that
+  # shares a single ModbusException handler; splitting it hurts readability.
+  "too-many-statements-in-try-clause",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+  "assert",
+  "private-member-access",
+  "magic-value-comparison",
+  # Tests assert the exact decoded/rounded values the fixtures produce.
+  "float-equality-comparison",
+  # Third-party fixtures (e.g. pytest-homeassistant-custom-component) are Any.
+  "any-type",
+  "too-many-arguments",
+  "too-many-positional-arguments",
+  "unused-function-argument",
+  "unused-method-argument",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 18
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_scheme = "pep440"
+tag_format = "$version"

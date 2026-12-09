@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "正泰 DDSU666 电能表",
+        "description": "通过 RS485 转 Modbus-TCP 网关连接电能表。",
+        "data": {
+          "name": "设备名称",
+          "host": "网关地址",
+          "port": "网关端口",
+          "slave": "Modbus 从站地址",
+          "scan_interval": "扫描间隔（秒）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接到 Modbus 网关。"
+    },
+    "abort": {
+      "already_configured": "该电能表已配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DDSU666 选项",
+        "description": "只有当读数变化达到对应死区时才会记录，从而保持记录器数据库较小。",
+        "data": {
+          "scan_interval": "扫描间隔（秒）",
+          "voltage": "电压死区 (V)",
+          "current": "电流死区 (A)",
+          "active_power": "有功功率死区 (W)",
+          "reactive_power": "无功功率死区 (kW)",
+          "apparent_power": "视在功率死区 (kW)",
+          "power_factor": "功率因数死区",
+          "frequency": "频率死区 (Hz)",
+          "total_energy": "电能死区 (kWh)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "voltage": { "name": "A相电压" },
+      "current": { "name": "A相电流" },
+      "active_power": { "name": "瞬时总有功功率" },
+      "reactive_power": { "name": "瞬时总无功功率" },
+      "apparent_power": { "name": "瞬时总视在功率" },
+      "power_factor": { "name": "总功率因数" },
+      "frequency": { "name": "电网频率" },
+      "total_energy": { "name": "有功总电能" }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+---
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+
+      - name: Install the HA test harness
+        run: >-
+          uv sync --locked --no-default-groups
+          --group test --python ${{ matrix.python }}
+
+      - name: Test with the 100% coverage gate
+        run: >-
+          uv run --no-sync pytest
+          --cov=custom_components.chint_ddsu
+          --cov-report=term-missing
+          --cov-report=xml

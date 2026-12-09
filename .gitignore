@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments / tooling caches
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Prettier (hook runs its own isolated env; these are local only)
+node_modules/
+.cache/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+coverage.md
+htmlcov/
+
+# Home Assistant local dev config
+config/
+
+# OS
+.DS_Store

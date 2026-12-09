@@ -1,0 +1,141 @@
+# Chint DDSU666 Energy Meter for Home Assistant
+
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Validate](https://github.com/wuwentao/chint-ddsu/actions/workflows/validate.yml/badge.svg)](https://github.com/wuwentao/chint-ddsu/actions/workflows/validate.yml)
+[![Tests](https://github.com/wuwentao/chint-ddsu/actions/workflows/tests.yml/badge.svg)](https://github.com/wuwentao/chint-ddsu/actions/workflows/tests.yml)
+
+A Home Assistant custom integration (installable through HACS) for the **Chint
+DDSU666** single-phase DIN-rail energy meter, read over Modbus TCP through an
+RS485-to-Modbus-TCP gateway.
+
+[简体中文](README.zh-Hans.md)
+
+## Why this exists
+
+Home Assistant's built-in `modbus:` platform writes a new recorder row on almost
+every poll, because the meter's electrical readings wiggle continuously and the
+built-in platform has no change threshold. With a 15 s scan that is thousands of
+rows per sensor per day, and the four noisiest sensors on one such meter produced
+roughly 200,000 rows — about 15 % of a 1.3-million-row database.
+
+This integration replaces the YAML `modbus:` block and adds the one thing the
+built-in platform cannot do: a **per-sensor deadband**. A reading is only recorded
+when it moves by at least its configured threshold; smaller movements hold the
+previous value, so Home Assistant fires no state change and the recorder writes no
+row. Every sensor also carries a `state_class`, so Home Assistant keeps long-term
+statistics (min / mean / max, or an increasing total for energy) regardless of how
+aggressively raw states are later purged.
+
+A history-preserving [migration runbook](docs/migration.md) is included so you can
+switch from the YAML configuration to this integration **without losing any of
+your existing history**.
+
+## Features
+
+- Local polling over Modbus TCP, no cloud dependency (`iot_class: local_polling`).
+- UI configuration (config flow) — no YAML required.
+- Eight sensors grouped under one device, read in **two batched register reads**
+  per poll.
+- Per-sensor deadband and scan interval, tunable from the options dialog.
+- Long-term statistics on every sensor.
+- Diagnostics download with the gateway host redacted.
+- English and Simplified Chinese translations.
+
+## Requirements
+
+- Home Assistant **2024.12.0** or newer.
+- A Chint DDSU666 meter reachable over Modbus TCP (a native TCP meter, or an
+  RS485 meter behind an RS485-to-Modbus-TCP gateway).
+- The gateway host/IP, TCP port (default `502`), and the meter's Modbus slave id
+  (default `1`).
+
+## Installation
+
+### HACS (recommended)
+
+1. In HACS, open the three-dot menu → **Custom repositories**.
+2. Add `https://github.com/wuwentao/chint-ddsu` with category **Integration**.
+3. Search for **Chint DDSU666 Energy Meter**, install it, and restart Home
+   Assistant.
+
+### Manual
+
+Copy `custom_components/chint_ddsu/` into your Home Assistant `config/custom_components/`
+directory and restart.
+
+## Configuration
+
+Add the integration from **Settings → Devices & services → Add integration →
+Chint DDSU666 Energy Meter** and fill in:
+
+| Field           | Meaning                                                        | Default   |
+| --------------- | -------------------------------------------------------------- | --------- |
+| Device name     | Name shown for the device and used in entity ids               | `DDSU666` |
+| Gateway host    | Hostname or IP of the Modbus-TCP gateway (e.g. `<GATEWAY_IP>`) | —         |
+| Gateway port    | Modbus TCP port                                                | `502`     |
+| Modbus slave id | The meter's unit/slave address                                 | `1`       |
+| Scan interval   | Seconds between polls                                          | `15`      |
+
+The connection is validated before the entry is created. The entry is uniquely
+identified by `host:port:slave`, so the same meter cannot be added twice.
+
+### Options (deadband and scan interval)
+
+Open the integration's **Configure** dialog to change the scan interval and each
+sensor's deadband. A reading is recorded only when it moves by at least its
+deadband; the held value is rounded to the sensor's precision before it is
+published. Changing an option reloads the entry.
+
+## Entities
+
+One device (**Chint / DDSU666**) exposes eight sensors. The register map is the
+single source of truth in [`registers.py`](custom_components/chint_ddsu/registers.py).
+
+| Sensor         | Register | Unit | Device class | State class      | Precision | Default deadband |
+| -------------- | -------- | ---- | ------------ | ---------------- | --------- | ---------------- |
+| Voltage        | `0x2000` | V    | voltage      | measurement      | 1         | 0.5              |
+| Current        | `0x2002` | A    | current      | measurement      | 2         | 0.02             |
+| Active power   | `0x2004` | W    | power        | measurement      | 0         | 5.0              |
+| Reactive power | `0x2006` | kW¹  | power        | measurement      | 3         | 0.005            |
+| Apparent power | `0x2008` | kW¹  | power        | measurement      | 3         | 0.005            |
+| Power factor   | `0x200A` | —    | power_factor | measurement      | 2         | 0.01             |
+| Frequency      | `0x200E` | Hz   | frequency    | measurement      | 2         | 0.02             |
+| Total energy   | `0x4000` | kWh  | energy       | total_increasing | 2         | 0.01             |
+
+All values are IEEE-754 float32 stored in two consecutive holding registers,
+big-endian with the high word first (register `N` = high word, `N+1` = low word),
+matching the Home Assistant modbus default and the values the meter reports today.
+
+¹ **Reactive and apparent power keep the `kW` unit and `power` device class from
+the original YAML on purpose**, so their long-term statistics stay on one
+continuous series. The physically correct units are `var` and `VA`; switching
+them is an optional follow-up that would start a fresh statistics series (see the
+note in `registers.py`).
+
+## Migration from the built-in `modbus:` platform
+
+Switching from YAML `modbus:` to this integration can keep **all** of your
+existing history. The recorder stores history against the entity-id _string_, so
+if the new entities record under your old entity ids the rows reattach with no
+data copied. The full, backup-gated, read-only-verified procedure — plus how to
+reclaim the space the old churn already consumed — is in
+**[docs/migration.md](docs/migration.md)** ([简体中文](docs/migration.zh-Hans.md)).
+
+## Development
+
+The environment is managed with [uv](https://docs.astral.sh/uv/). Python 3.14+.
+
+```bash
+uv sync --locked                                   # dev tools
+uv run --no-sync pre-commit run --all-files        # ruff, format, codespell, ...
+uv sync --locked --no-default-groups --group test  # HA test harness
+uv run --no-sync pytest \
+  --cov=custom_components.chint_ddsu --cov-report=term-missing
+```
+
+Tests must keep 100 % coverage. Commits follow
+[Conventional Commits](https://www.conventionalcommits.org/).
+
+## License
+
+[MIT](LICENSE).

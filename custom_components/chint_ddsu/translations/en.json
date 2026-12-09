@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chint DDSU666 energy meter",
+        "description": "Connect to the meter through its RS485-to-Modbus-TCP gateway.",
+        "data": {
+          "name": "Device name",
+          "host": "Gateway host",
+          "port": "Gateway port",
+          "slave": "Modbus slave id",
+          "scan_interval": "Scan interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the Modbus gateway."
+    },
+    "abort": {
+      "already_configured": "This meter is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DDSU666 options",
+        "description": "A reading is only recorded when it moves by at least its deadband, which keeps the recorder database small.",
+        "data": {
+          "scan_interval": "Scan interval (seconds)",
+          "voltage": "Voltage deadband (V)",
+          "current": "Current deadband (A)",
+          "active_power": "Active power deadband (W)",
+          "reactive_power": "Reactive power deadband (kW)",
+          "apparent_power": "Apparent power deadband (kW)",
+          "power_factor": "Power factor deadband",
+          "frequency": "Frequency deadband (Hz)",
+          "total_energy": "Energy deadband (kWh)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "voltage": { "name": "Voltage" },
+      "current": { "name": "Current" },
+      "active_power": { "name": "Active power" },
+      "reactive_power": { "name": "Reactive power" },
+      "apparent_power": { "name": "Apparent power" },
+      "power_factor": { "name": "Power factor" },
+      "frequency": { "name": "Frequency" },
+      "total_energy": { "name": "Total energy" }
+    }
+  }
+}

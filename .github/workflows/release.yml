@@ -1,0 +1,31 @@
+---
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish the HACS zip
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build the integration zip
+        # HACS extracts the zip into custom_components/<domain>/, so the
+        # integration files must sit at the root of the archive.
+        run: |
+          cd custom_components/chint_ddsu
+          zip -r chint_ddsu.zip . \
+            -x "chint_ddsu.zip" "*.pyc" "__pycache__/*"
+
+      - name: Attach the zip to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: custom_components/chint_ddsu/chint_ddsu.zip

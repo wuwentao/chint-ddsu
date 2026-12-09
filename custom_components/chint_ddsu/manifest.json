@@ -1,0 +1,14 @@
+{
+  "domain": "chint_ddsu",
+  "name": "Chint DDSU666 Energy Meter",
+  "codeowners": ["@wuwentao"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/wuwentao/chint-ddsu#readme",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/wuwentao/chint-ddsu/issues",
+  "loggers": ["pymodbus"],
+  "requirements": ["pymodbus>=3.7"],
+  "version": "2026.12.0"
+}
