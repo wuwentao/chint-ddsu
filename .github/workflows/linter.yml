@@ -34,4 +34,8 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
       - name: Run pre-commit
+        # no-commit-to-branch is a local-dev guard that always fails in CI because
+        # the checkout is on main. Skip only that hook here; every other hook runs.
+        env:
+          SKIP: no-commit-to-branch
         run: uv run --no-sync pre-commit run --all-files --show-diff-on-failure
