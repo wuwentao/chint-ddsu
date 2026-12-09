@@ -18,6 +18,10 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
+          # Brands are validated against the home-assistant/brands repository,
+          # which requires a separate submission. Ignore until the DDSU666 brand
+          # assets are accepted there.
+          ignore: brands
 
       - name: Hassfest validation
         uses: home-assistant/actions/hassfest@master
