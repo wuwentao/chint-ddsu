@@ -29,7 +29,7 @@
           "scan_interval": "Scan interval (seconds)",
           "voltage": "Voltage deadband (V)",
           "current": "Current deadband (A)",
-          "active_power": "Active power deadband (W)",
+          "active_power": "Active power deadband (kW)",
           "reactive_power": "Reactive power deadband (kW)",
           "apparent_power": "Apparent power deadband (kW)",
           "power_factor": "Power factor deadband",

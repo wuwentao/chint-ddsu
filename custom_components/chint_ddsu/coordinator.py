@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import struct
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -76,6 +77,14 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
             port=self._port,
             timeout=_CONNECT_TIMEOUT,
         )
+        # pymodbus renamed the unit/slave keyword to ``device_id`` in 3.10, and
+        # Home Assistant bundles pymodbus on both sides of that split (3.6.x on
+        # HA 2024.12, 3.10+ on recent releases). Pick whichever keyword this
+        # installed version accepts so a poll never raises TypeError.
+        read_params = inspect.signature(
+            self._client.read_holding_registers,
+        ).parameters
+        self._id_kwarg = "device_id" if "device_id" in read_params else "slave"
         self._held: dict[str, float] = {}
         super().__init__(
             hass,
@@ -115,11 +124,10 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
 
     async def _read(self, address: int, count: int) -> list[int]:
         """Read a block of holding registers, raising UpdateFailed on error."""
-        # pymodbus 3.x names the unit/slave argument ``device_id`` (keyword-only).
         result = await self._client.read_holding_registers(
             address,
             count=count,
-            device_id=self._slave,
+            **{self._id_kwarg: self._slave},
         )
         if result.isError():
             msg = f"Modbus read at 0x{address:04X} returned an error: {result}"

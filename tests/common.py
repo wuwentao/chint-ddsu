@@ -28,7 +28,7 @@ ENTRY_DATA = {
 DEFAULT_READINGS = {
     "voltage": 220.1,
     "current": 1.23,
-    "active_power": 270.0,
+    "active_power": 0.265,
     "reactive_power": 0.05,
     "apparent_power": 0.27,
     "power_factor": 0.98,
@@ -103,3 +103,29 @@ class FakeModbusClient:
     def close(self) -> None:
         """Record that the client was closed; pymodbus closes synchronously."""
         self.closed = True
+
+
+class SlaveKwargFakeModbusClient(FakeModbusClient):
+    """Fake client mimicking pre-3.10 pymodbus, whose read used ``slave=``.
+
+    pymodbus renamed this keyword-only argument from ``slave`` to ``device_id``
+    in 3.10. The coordinator inspects the signature to pick the right keyword;
+    this stand-in exercises the legacy ``slave`` branch.
+    """
+
+    async def read_holding_registers(
+        self,
+        address: int,
+        *,
+        count: int = 1,
+        slave: int = 1,
+        no_response_expected: bool = False,
+    ) -> MagicMock:
+        """Serve the register block using the legacy ``slave`` keyword."""
+        self.read_calls.append((address, count, slave))
+        if self.raise_on_read:
+            raise ModbusException("read failed")
+        response = MagicMock()
+        response.isError.return_value = self.read_error
+        response.registers = self.block1 if address < 0x4000 else self.block2
+        return response

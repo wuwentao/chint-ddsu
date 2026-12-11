@@ -71,21 +71,26 @@ SENSORS: tuple[DDSU666SensorEntityDescription, ...] = (
         precision=2,
         deadband=0.02,
     ),
+    # Active, reactive and apparent power are all reported natively in kW: they
+    # are consecutive float32 registers that share one unit. The original YAML
+    # mislabeled active power as ``W`` and left precision 0 with a 5.0 deadband,
+    # so a real sub-kW load rounded to 0 and never updated; it is corrected to kW
+    # here. The stored numeric values are unchanged (a ~0.27 kW reading stays
+    # ~0.27), so recorder history stays on one continuous series and only the
+    # unit label changes. The physically correct units for reactive/apparent are
+    # var / VA; switching is an optional follow-up documented in the README (it
+    # would start a fresh statistics series).
     DDSU666SensorEntityDescription(
         key="active_power",
         translation_key="active_power",
         register=0x2004,
         device_class=SensorDeviceClass.POWER,
-        native_unit_of_measurement=UnitOfPower.WATT,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=0,
-        precision=0,
-        deadband=5.0,
+        suggested_display_precision=3,
+        precision=3,
+        deadband=0.005,
     ),
-    # Reactive and apparent power are kept with device_class POWER and unit kW to
-    # match the original YAML so long-term statistics stay continuous. The
-    # physically correct units are var / VA; switching is an optional follow-up
-    # documented in the README (it would start a fresh statistics series).
     DDSU666SensorEntityDescription(
         key="reactive_power",
         translation_key="reactive_power",
