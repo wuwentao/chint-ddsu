@@ -129,7 +129,9 @@ float32，大端、高字在前。
 [`registers.py`](custom_components/chint_ddsu/registers.py) 保持一致，供后续协议开发参考。
 官方产品页：[chintglobal.com](https://www.chintglobal.com/global/en/products/instruments-meters/electricity-meter/ddsu666.html)。
 
-<!-- 产品图片：待有合规资产后在此加入 docs/images/ddsu666.jpg（见 docs/branding.zh-Hans.md）。 -->
+![正泰 DDSU666 单相导轨式电能表](docs/images/ddsu666.png)
+
+_标准版正泰 DDSU666（本集成作者使用的是带背光 RS485“昆仑版”，外观可能略有差异）。图片来源：Chint。_
 
 集成品牌的处理方式——集成图标 / Logo 使用 Chint 品牌，设备型号保持 DDSU666——见
 **[docs/branding.zh-Hans.md](docs/branding.zh-Hans.md)**（[English](docs/branding.md)）。

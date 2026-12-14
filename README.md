@@ -153,7 +153,9 @@ are in **[docs/ddsu666-protocol.md](docs/ddsu666-protocol.md)**
 future protocol development. The official product page is
 [chintglobal.com](https://www.chintglobal.com/global/en/products/instruments-meters/electricity-meter/ddsu666.html).
 
-<!-- Product image: add docs/images/ddsu666.jpg once a licensed asset is available (see docs/branding.md). -->
+![Chint DDSU666 single-phase DIN-rail energy meter](docs/images/ddsu666.png)
+
+_Standard Chint DDSU666 (the author's unit is the backlit RS485 "Kunlun" variant, so appearance may differ). Image: Chint._
 
 Integration branding — using the Chint logo as the integration icon/logo while
 keeping the device model as DDSU666 — is documented in

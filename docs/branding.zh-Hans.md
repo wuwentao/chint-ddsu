@@ -74,8 +74,14 @@ custom_components/chint_ddsu/
 - 商标 Logo 用于"标识该集成所对接的产品"属于常见用法（Home Assistant 的 brands 生态即如此），
   但资产本身的合规性由提交者负责。
 
-## 待补充（需要合规资产后再加入）
+## 本仓库已包含的资产
 
-- `custom_components/chint_ddsu/brand/icon.png`（Chint 方形图标）
-- `custom_components/chint_ddsu/brand/logo.png`（Chint 横版 Logo）
-- `docs/images/ddsu666.*`（DDSU666 产品图，建议为作者实际设备照片）
+- `custom_components/chint_ddsu/brand/icon.png`——Chint 方形图标（256×256），品牌蓝底 +
+  CHINT 字标。
+- `custom_components/chint_ddsu/brand/logo.png`——Chint 横版 Logo（331×250，短边在
+  128–256 之间）。
+- `docs/images/ddsu666.png`——DDSU666 产品图（Chint 官方标准版；本集成作者使用的是带背光
+  RS485“昆仑版”，外观可能略有差异，如需完全一致请替换为自己设备的照片）。
+
+以上均来自 Chint 官方品牌 / 产品资源。`dark_` 与 `@2x` 变体为可选项，暂未提供；由于浅色
+图标 / Logo 自带蓝色底，在浅色与深色背景下均可良好显示。
