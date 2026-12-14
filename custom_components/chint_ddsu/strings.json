@@ -11,20 +11,32 @@
           "slave": "Modbus slave id",
           "scan_interval": "Scan interval (seconds)"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure DDSU666 connection",
+        "description": "Update how Home Assistant reaches the meter. The connection is tested before the change is saved, so you can move the gateway or change its port or slave id without deleting and re-adding the device.",
+        "data": {
+          "name": "Device name",
+          "host": "Gateway host",
+          "port": "Gateway port",
+          "slave": "Modbus slave id",
+          "scan_interval": "Scan interval (seconds)"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the Modbus gateway."
+      "cannot_connect": "Failed to connect to the Modbus gateway: {error_detail}"
     },
     "abort": {
-      "already_configured": "This meter is already configured."
+      "already_configured": "This meter is already configured.",
+      "reconfigure_successful": "The meter connection was updated."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "DDSU666 options",
-        "description": "A reading is only recorded when it moves by at least its deadband, which keeps the recorder database small.",
+        "description": "A reading is only recorded when it moves by at least its deadband, which keeps the recorder database small. The register addresses are advanced settings for meters with a non-default layout; leave them unchanged unless your meter differs.",
         "data": {
           "scan_interval": "Scan interval (seconds)",
           "voltage": "Voltage deadband (V)",
@@ -34,7 +46,17 @@
           "apparent_power": "Apparent power deadband (kW)",
           "power_factor": "Power factor deadband",
           "frequency": "Frequency deadband (Hz)",
-          "total_energy": "Energy deadband (kWh)"
+          "total_energy": "Energy deadband (kWh)",
+          "export_energy": "Exported energy deadband (kWh)",
+          "reg_voltage": "Voltage register address",
+          "reg_current": "Current register address",
+          "reg_active_power": "Active power register address",
+          "reg_reactive_power": "Reactive power register address",
+          "reg_apparent_power": "Apparent power register address",
+          "reg_power_factor": "Power factor register address",
+          "reg_frequency": "Frequency register address",
+          "reg_total_energy": "Total energy register address",
+          "reg_export_energy": "Exported energy register address"
         }
       }
     }
@@ -48,7 +70,8 @@
       "apparent_power": { "name": "Apparent power" },
       "power_factor": { "name": "Power factor" },
       "frequency": { "name": "Frequency" },
-      "total_energy": { "name": "Total energy" }
+      "total_energy": { "name": "Total energy" },
+      "export_energy": { "name": "Exported energy" }
     }
   }
 }

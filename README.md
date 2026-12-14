@@ -34,10 +34,15 @@ your existing history**.
 
 - Local polling over Modbus TCP, no cloud dependency (`iot_class: local_polling`).
 - UI configuration (config flow) — no YAML required.
-- Eight sensors grouped under one device, read in **two batched register reads**
-  per poll.
+- Nine sensors grouped under one device, including imported and exported energy.
 - Per-sensor deadband and scan interval, tunable from the options dialog.
+- Per-sensor Modbus register-address overrides for meter variants that place a
+  value at a non-default register.
+- Reconfigure the gateway host, port, or slave id in place, without deleting the
+  device or losing history.
 - Long-term statistics on every sensor.
+- Device firmware version and meter type read from the identity registers and
+  shown on the device page.
 - Diagnostics download with the gateway host redacted.
 - English and Simplified Chinese translations.
 
@@ -79,32 +84,49 @@ Chint DDSU666 Energy Meter** and fill in:
 The connection is validated before the entry is created. The entry is uniquely
 identified by `host:port:slave`, so the same meter cannot be added twice.
 
-### Options (deadband and scan interval)
+### Reconfigure (change host, port, or slave)
 
-Open the integration's **Configure** dialog to change the scan interval and each
-sensor's deadband. A reading is recorded only when it moves by at least its
+If the gateway's IP, port, or the meter's slave id changes, use the device's
+**Reconfigure** action instead of deleting and re-adding it. The endpoint is
+updated in place and the entry reloads, so every entity keeps its history. The
+new endpoint is validated first and is rejected if it collides with another
+configured meter.
+
+### Options (deadband, scan interval, register addresses)
+
+Open the integration's **Configure** dialog to change the scan interval, each
+sensor's deadband, and — for non-standard meter variants — each sensor's Modbus
+register address. A reading is recorded only when it moves by at least its
 deadband; the held value is rounded to the sensor's precision before it is
-published. Changing an option reloads the entry.
+published. Leave the register fields at their defaults unless your meter maps a
+value to a different register. Changing an option reloads the entry.
 
 ## Entities
 
-One device (**Chint / DDSU666**) exposes eight sensors. The register map is the
+One device (**Chint / DDSU666**) exposes nine sensors. The register map is the
 single source of truth in [`registers.py`](custom_components/chint_ddsu/registers.py).
 
-| Sensor         | Register | Unit | Device class | State class      | Precision | Default deadband |
-| -------------- | -------- | ---- | ------------ | ---------------- | --------- | ---------------- |
-| Voltage        | `0x2000` | V    | voltage      | measurement      | 1         | 0.5              |
-| Current        | `0x2002` | A    | current      | measurement      | 2         | 0.02             |
-| Active power   | `0x2004` | kW¹  | power        | measurement      | 3         | 0.005            |
-| Reactive power | `0x2006` | kW¹  | power        | measurement      | 3         | 0.005            |
-| Apparent power | `0x2008` | kW¹  | power        | measurement      | 3         | 0.005            |
-| Power factor   | `0x200A` | —    | power_factor | measurement      | 2         | 0.01             |
-| Frequency      | `0x200E` | Hz   | frequency    | measurement      | 2         | 0.02             |
-| Total energy   | `0x4000` | kWh  | energy       | total_increasing | 2         | 0.01             |
+| Sensor          | Register | Unit | Device class | State class      | Precision | Default deadband |
+| --------------- | -------- | ---- | ------------ | ---------------- | --------- | ---------------- |
+| Voltage         | `0x2000` | V    | voltage      | measurement      | 1         | 0.5              |
+| Current         | `0x2002` | A    | current      | measurement      | 2         | 0.02             |
+| Active power    | `0x2004` | kW¹  | power        | measurement      | 3         | 0.005            |
+| Reactive power  | `0x2006` | kW¹  | power        | measurement      | 3         | 0.005            |
+| Apparent power  | `0x2008` | kW¹  | power        | measurement      | 3         | 0.005            |
+| Power factor    | `0x200A` | —    | power_factor | measurement      | 2         | 0.01             |
+| Frequency       | `0x200E` | Hz   | frequency    | measurement      | 2         | 0.02             |
+| Total energy    | `0x4000` | kWh  | energy       | total_increasing | 2         | 0.01             |
+| Exported energy | `0x400A` | kWh  | energy       | total_increasing | 2         | 0.01             |
 
 All values are IEEE-754 float32 stored in two consecutive holding registers,
 big-endian with the high word first (register `N` = high word, `N+1` = low word),
 matching the Home Assistant modbus default and the values the meter reports today.
+
+The imported-energy (`0x4000`) and exported-energy (`0x400A`) sensors are each
+read separately from the instantaneous block, so a batched read never spans an
+unused register gap. The exported-energy read is **best effort**: on a meter
+variant that does not implement `0x400A`, that sensor reports unavailable and the
+other eight are unaffected.
 
 ¹ **Active, reactive and apparent power all use the `kW` unit and `power` device
 class.** The meter reports P/Q/S natively in kW (consecutive float32 registers

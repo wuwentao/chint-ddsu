@@ -9,6 +9,7 @@ from homeassistant.const import CONF_HOST
 from custom_components.chint_ddsu.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from tests.common import IDENTITY_FIRMWARE, IDENTITY_METER_TYPE, TEST_UNIQUE_ID
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -31,4 +32,16 @@ async def test_diagnostics_redacts_host(
 
     assert diagnostics["entry_data"][CONF_HOST] == "**REDACTED**"
     assert diagnostics["options"] == {}
+    assert diagnostics["unique_id"] == TEST_UNIQUE_ID
     assert diagnostics["data"]["voltage"] == 220.1
+
+    device = diagnostics["device"]
+    assert device["firmware_version"] == str(IDENTITY_FIRMWARE)
+    assert device["meter_type"] == IDENTITY_METER_TYPE
+    assert device["export_supported"] is True
+
+    coordinator = diagnostics["coordinator"]
+    assert coordinator["last_update_success"] is True
+    assert coordinator["last_exception"] is None
+    assert coordinator["update_interval_seconds"] == 15.0
+    assert coordinator["id_kwarg"] == "device_id"

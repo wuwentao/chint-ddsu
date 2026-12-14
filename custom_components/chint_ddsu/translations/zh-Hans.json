@@ -11,20 +11,32 @@
           "slave": "Modbus 从站地址",
           "scan_interval": "扫描间隔（秒）"
         }
+      },
+      "reconfigure": {
+        "title": "重新配置 DDSU666 连接",
+        "description": "更新 Home Assistant 连接电能表的方式。保存前会先测试连接，因此你可以更换网关、端口或从站地址，而无需删除并重新添加设备。",
+        "data": {
+          "name": "设备名称",
+          "host": "网关地址",
+          "port": "网关端口",
+          "slave": "Modbus 从站地址",
+          "scan_interval": "扫描间隔（秒）"
+        }
       }
     },
     "error": {
-      "cannot_connect": "无法连接到 Modbus 网关。"
+      "cannot_connect": "无法连接到 Modbus 网关：{error_detail}"
     },
     "abort": {
-      "already_configured": "该电能表已配置。"
+      "already_configured": "该电能表已配置。",
+      "reconfigure_successful": "电能表连接已更新。"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "DDSU666 选项",
-        "description": "只有当读数变化达到对应死区时才会记录，从而保持记录器数据库较小。",
+        "description": "只有当读数变化达到对应死区时才会记录，从而保持记录器数据库较小。寄存器地址为高级设置，供寄存器布局不同的电能表使用；除非你的电能表不同，否则请保持默认值。",
         "data": {
           "scan_interval": "扫描间隔（秒）",
           "voltage": "电压死区 (V)",
@@ -34,7 +46,17 @@
           "apparent_power": "视在功率死区 (kW)",
           "power_factor": "功率因数死区",
           "frequency": "频率死区 (Hz)",
-          "total_energy": "电能死区 (kWh)"
+          "total_energy": "电能死区 (kWh)",
+          "export_energy": "反向有功电能死区 (kWh)",
+          "reg_voltage": "电压寄存器地址",
+          "reg_current": "电流寄存器地址",
+          "reg_active_power": "有功功率寄存器地址",
+          "reg_reactive_power": "无功功率寄存器地址",
+          "reg_apparent_power": "视在功率寄存器地址",
+          "reg_power_factor": "功率因数寄存器地址",
+          "reg_frequency": "频率寄存器地址",
+          "reg_total_energy": "有功电能寄存器地址",
+          "reg_export_energy": "反向有功电能寄存器地址"
         }
       }
     }
@@ -48,7 +70,8 @@
       "apparent_power": { "name": "瞬时总视在功率" },
       "power_factor": { "name": "总功率因数" },
       "frequency": { "name": "电网频率" },
-      "total_energy": { "name": "有功总电能" }
+      "total_energy": { "name": "有功总电能" },
+      "export_energy": { "name": "反向有功总电能" }
     }
   }
 }

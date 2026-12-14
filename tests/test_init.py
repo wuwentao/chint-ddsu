@@ -13,7 +13,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.chint_ddsu import async_unload_entry
 from custom_components.chint_ddsu.const import DOMAIN
-from tests.common import TEST_UNIQUE_ID
+from tests.common import IDENTITY_FIRMWARE, TEST_UNIQUE_ID
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -27,7 +27,7 @@ async def test_setup_creates_entities(
     config_entry: MockConfigEntry,
     mock_coordinator_client: FakeModbusClient,
 ) -> None:
-    """Setup loads the entry and creates one device with eight sensors."""
+    """Setup loads the entry and creates one device with nine sensors."""
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -36,7 +36,7 @@ async def test_setup_creates_entities(
 
     ent_reg = er.async_get(hass)
     entities = er.async_entries_for_config_entry(ent_reg, config_entry.entry_id)
-    assert len(entities) == 8
+    assert len(entities) == 9
 
     voltage_id = ent_reg.async_get_entity_id(
         "sensor",
@@ -64,6 +64,7 @@ async def test_setup_creates_entities(
     assert devices[0].identifiers == {(DOMAIN, TEST_UNIQUE_ID)}
     assert devices[0].manufacturer == "Chint"
     assert devices[0].model == "DDSU666"
+    assert devices[0].sw_version == str(IDENTITY_FIRMWARE)
 
 
 async def test_unload_closes_client(
