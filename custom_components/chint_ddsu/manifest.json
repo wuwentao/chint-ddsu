@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/wuwentao/chint-ddsu/issues",
   "loggers": ["pymodbus"],
   "requirements": ["pymodbus>=3.7"],
-  "version": "2026.12.1"
+  "version": "2026.12.2"
 }
