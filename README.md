@@ -138,6 +138,27 @@ The physically correct units for reactive/apparent are `var` and `VA`; switching
 them is an optional follow-up that would start a fresh statistics series (see the
 note in `registers.py`).
 
+## Hardware and protocol reference
+
+The meter is a Chint **DDSU666** single-phase DIN-rail energy meter that speaks
+RS485 Modbus-RTU (function code `03H`), reached over Modbus TCP through an
+RS485-to-Modbus-TCP gateway. All measurements are float32 across two holding
+registers, big-endian with the high word first.
+
+The full register map, communication parameters (baud rate, DL/T645 → Modbus
+switch, slave address), identity registers, and links to the manufacturer manuals
+are in **[docs/ddsu666-protocol.md](docs/ddsu666-protocol.md)**
+([简体中文](docs/ddsu666-protocol.zh-Hans.md)). It is kept in sync with
+[`registers.py`](custom_components/chint_ddsu/registers.py) as a reference for
+future protocol development. The official product page is
+[chintglobal.com](https://www.chintglobal.com/global/en/products/instruments-meters/electricity-meter/ddsu666.html).
+
+<!-- Product image: add docs/images/ddsu666.jpg once a licensed asset is available (see docs/branding.md). -->
+
+Integration branding — using the Chint logo as the integration icon/logo while
+keeping the device model as DDSU666 — is documented in
+**[docs/branding.md](docs/branding.md)** ([简体中文](docs/branding.zh-Hans.md)).
+
 ## Migration from the built-in `modbus:` platform
 
 Switching from YAML `modbus:` to this integration can keep **all** of your
