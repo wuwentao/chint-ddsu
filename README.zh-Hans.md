@@ -117,6 +117,23 @@ P/Q/S（相邻的 float32 寄存器共用同一单位）。原 YAML 误将有功
 物理上正确的单位为 `var` 与 `VA`；切换单位属于可选的后续改进，会开启一条全新的统计序列
 （参见 `registers.py` 中的说明）。
 
+## 硬件与协议参考
+
+本设备是正泰 **DDSU666** 单相导轨式电能表，采用 RS485 Modbus-RTU（功能码 `03H`），
+经 RS485 转 Modbus-TCP 网关以 Modbus TCP 方式读取。所有测量量均为跨两个保持寄存器的
+float32，大端、高字在前。
+
+完整的寄存器映射、通信参数（波特率、DL/T645 → Modbus 切换、从站地址）、身份寄存器，
+以及厂家说明书链接，见 **[docs/ddsu666-protocol.zh-Hans.md](docs/ddsu666-protocol.zh-Hans.md)**
+（[English](docs/ddsu666-protocol.md)）。该文档与
+[`registers.py`](custom_components/chint_ddsu/registers.py) 保持一致，供后续协议开发参考。
+官方产品页：[chintglobal.com](https://www.chintglobal.com/global/en/products/instruments-meters/electricity-meter/ddsu666.html)。
+
+<!-- 产品图片：待有合规资产后在此加入 docs/images/ddsu666.jpg（见 docs/branding.zh-Hans.md）。 -->
+
+集成品牌的处理方式——集成图标 / Logo 使用 Chint 品牌，设备型号保持 DDSU666——见
+**[docs/branding.zh-Hans.md](docs/branding.zh-Hans.md)**（[English](docs/branding.md)）。
+
 ## 从内置 `modbus:` 平台迁移
 
 从 YAML `modbus:` 切换到本集成可以保留**全部**已有历史数据。记录器是按实体 id _字符串_
