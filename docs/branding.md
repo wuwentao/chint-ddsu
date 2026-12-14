@@ -84,9 +84,16 @@ brands repository covers older releases.
   common pattern (the Home Assistant brands ecosystem works this way), but the
   submitter is responsible for the asset's licensing.
 
-## To be added (once licensed assets are available)
+## Assets in this repository
 
-- `custom_components/chint_ddsu/brand/icon.png` (Chint square icon)
-- `custom_components/chint_ddsu/brand/logo.png` (Chint landscape logo)
-- `docs/images/ddsu666.*` (DDSU666 product photo, preferably of the author's
-  actual device)
+- `custom_components/chint_ddsu/brand/icon.png` — Chint square icon (256×256), the
+  CHINT wordmark on the brand blue.
+- `custom_components/chint_ddsu/brand/logo.png` — Chint landscape logo (331×250,
+  shortest side within 128–256).
+- `docs/images/ddsu666.png` — DDSU666 product photo (Chint's standard variant; the
+  author's unit is the backlit RS485 "Kunlun" variant, so appearance may differ —
+  replace it with a photo of your own device for an exact match).
+
+All three derive from Chint's official brand / product assets. The `dark_` and
+`@2x` variants are optional and not shipped yet; the light icon/logo already read
+well on both light and dark backgrounds because they carry their own blue field.
