@@ -34,7 +34,12 @@ DEFAULT_READINGS = {
     "power_factor": 0.98,
     "frequency": 50.0,
     "total_energy": 12345.67,
+    "export_energy": 2345.67,
 }
+
+# Identity block values the fake meter reports (0x0001 firmware, 0x000B type).
+IDENTITY_FIRMWARE = 504
+IDENTITY_METER_TYPE = 166
 
 # Register offsets inside block 1 (base 0x2000); 0x200C/0x200D are unused.
 _BLOCK1_OFFSETS = {
@@ -47,6 +52,11 @@ _BLOCK1_OFFSETS = {
     "frequency": 14,
 }
 
+# Address boundaries the fake uses to pick which block answers a read.
+_MEASUREMENT_BASE = 0x2000
+_ENERGY_BASE = 0x4000
+_EXPORT_BASE = 0x400A
+
 
 def _encode(value: float) -> list[int]:
     """Encode a float into two big-endian, high-word-first registers."""
@@ -54,12 +64,20 @@ def _encode(value: float) -> list[int]:
 
 
 def build_blocks(readings: dict[str, float]) -> tuple[list[int], list[int]]:
-    """Build the two holding-register blocks the meter would return."""
+    """Build the instantaneous and imported-energy register blocks."""
     block1 = [0] * 16
     for key, offset in _BLOCK1_OFFSETS.items():
         block1[offset : offset + 2] = _encode(readings[key])
     block2 = _encode(readings["total_energy"])
     return block1, block2
+
+
+def build_identity() -> list[int]:
+    """Build the identity block, firmware at offset 1 and meter type at 11."""
+    registers = [0] * 13
+    registers[1] = IDENTITY_FIRMWARE
+    registers[11] = IDENTITY_METER_TYPE
+    return registers
 
 
 class FakeModbusClient:
@@ -72,9 +90,17 @@ class FakeModbusClient:
         self.raise_on_connect = False
         self.raise_on_read = False
         self.read_error = False
+        # Per-read failure flags let the best-effort identity and export reads be
+        # exercised without failing the required measurement/energy reads.
+        self.identity_raise = False
+        self.identity_error = False
+        self.export_raise = False
+        self.export_error = False
         self.closed = False
         self.read_calls: list[tuple[int, int, int]] = []
         self.block1, self.block2 = build_blocks(DEFAULT_READINGS)
+        self.block_identity = build_identity()
+        self.block_export = _encode(DEFAULT_READINGS["export_energy"])
 
     async def connect(self) -> bool:
         """Pretend to open the connection."""
@@ -82,6 +108,36 @@ class FakeModbusClient:
             raise ModbusException("connect failed")
         self.connected = self.connect_result
         return self.connected
+
+    def _registers_for(self, address: int) -> list[int]:
+        """Return the register block that answers the requested address."""
+        if address < _MEASUREMENT_BASE:
+            return self.block_identity
+        if address < _ENERGY_BASE:
+            return self.block1
+        if address < _EXPORT_BASE:
+            return self.block2
+        return self.block_export
+
+    def _dispatch(self, address: int, count: int, id_value: int) -> MagicMock:
+        """Record the call and build the response, honouring the fault flags."""
+        self.read_calls.append((address, count, id_value))
+        identity = address < _MEASUREMENT_BASE
+        export = address >= _EXPORT_BASE
+        if (
+            self.raise_on_read
+            or (identity and self.identity_raise)
+            or (export and self.export_raise)
+        ):
+            raise ModbusException("read failed")
+        response = MagicMock()
+        response.isError.return_value = (
+            self.read_error
+            or (identity and self.identity_error)
+            or (export and self.export_error)
+        )
+        response.registers = self._registers_for(address)
+        return response
 
     async def read_holding_registers(
         self,
@@ -92,13 +148,7 @@ class FakeModbusClient:
         no_response_expected: bool = False,
     ) -> MagicMock:
         """Return the register block that covers the requested address."""
-        self.read_calls.append((address, count, device_id))
-        if self.raise_on_read:
-            raise ModbusException("read failed")
-        response = MagicMock()
-        response.isError.return_value = self.read_error
-        response.registers = self.block1 if address < 0x4000 else self.block2
-        return response
+        return self._dispatch(address, count, device_id)
 
     def close(self) -> None:
         """Record that the client was closed; pymodbus closes synchronously."""
@@ -122,10 +172,4 @@ class SlaveKwargFakeModbusClient(FakeModbusClient):
         no_response_expected: bool = False,
     ) -> MagicMock:
         """Serve the register block using the legacy ``slave`` keyword."""
-        self.read_calls.append((address, count, slave))
-        if self.raise_on_read:
-            raise ModbusException("read failed")
-        response = MagicMock()
-        response.isError.return_value = self.read_error
-        response.registers = self.block1 if address < 0x4000 else self.block2
-        return response
+        return self._dispatch(address, count, slave)

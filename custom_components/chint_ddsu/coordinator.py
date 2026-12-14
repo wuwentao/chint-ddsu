@@ -15,6 +15,7 @@ from pymodbus.exceptions import ModbusException
 
 from .const import (
     CONF_DEADBANDS,
+    CONF_REGISTERS,
     CONF_SLAVE,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
@@ -22,18 +23,21 @@ from .const import (
     DOMAIN,
     LOGGER,
 )
-from .registers import SENSORS
+from .registers import GROUP_ENERGY, GROUP_EXPORT, GROUP_MEASUREMENT, SENSORS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-# Contiguous holding-register blocks read once per poll: (start address, count).
-_BLOCK1_START = 0x2000
-_BLOCK1_COUNT = 16  # 0x2000..0x200F (0x200C/0x200D unused but read in one pass)
-_BLOCK2_START = 0x4000
-_BLOCK2_COUNT = 2  # 0x4000..0x4001
-
+_FLOAT_REGISTERS = 2  # each value is an IEEE-754 float32 across two registers
 _CONNECT_TIMEOUT = 5
+_UNSUPPORTED = 0xFFFF  # an all-ones register is treated as "not implemented"
+
+# Device-identity holding registers, read once best-effort on the first poll.
+# 0x0001 = firmware version, 0x000B = meter type; read in one block up to 0x000C.
+_IDENTITY_START = 0x0000
+_IDENTITY_COUNT = 13
+_FIRMWARE_OFFSET = 1
+_METER_TYPE_OFFSET = 11
 
 
 def _decode_float(registers: list[int], offset: int) -> float:
@@ -72,6 +76,31 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
             desc.key: float(overrides.get(desc.key, desc.deadband)) for desc in SENSORS
         }
         self._precision: dict[str, int] = {desc.key: desc.precision for desc in SENSORS}
+        # Resolve each sensor's register address. Options may retarget a meter
+        # with a different layout; unset keys keep the registers.py default.
+        reg_overrides: dict[str, int] = entry.options.get(CONF_REGISTERS, {})
+        self._addr: dict[str, int] = {
+            desc.key: int(reg_overrides.get(desc.key, desc.register))
+            for desc in SENSORS
+        }
+        measurement_addrs = [
+            self._addr[desc.key] for desc in SENSORS if desc.group == GROUP_MEASUREMENT
+        ]
+        # One contiguous read covers every instantaneous sensor; energy/export get
+        # their own reads (energy required, export best-effort).
+        self._meas_base = min(measurement_addrs)
+        self._meas_count = max(measurement_addrs) + _FLOAT_REGISTERS - self._meas_base
+        self._energy_addr = next(
+            self._addr[desc.key] for desc in SENSORS if desc.group == GROUP_ENERGY
+        )
+        self._export_addr = next(
+            self._addr[desc.key] for desc in SENSORS if desc.group == GROUP_EXPORT
+        )
+        # Device identity, filled once best-effort on the first poll (see A2).
+        self.firmware_version: str | None = None
+        self.meter_type: int | None = None
+        self.export_supported: bool = False
+        self._identity_read = False
         self._client = AsyncModbusTcpClient(
             self._host,
             port=self._port,
@@ -84,7 +113,7 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
         read_params = inspect.signature(
             self._client.read_holding_registers,
         ).parameters
-        self._id_kwarg = "device_id" if "device_id" in read_params else "slave"
+        self.id_kwarg = "device_id" if "device_id" in read_params else "slave"
         self._held: dict[str, float] = {}
         super().__init__(
             hass,
@@ -100,25 +129,33 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
         return f"{self._host}:{self._port}:{self._slave}"
 
     async def _async_update_data(self) -> dict[str, float]:
-        """Read both register blocks, decode them, and apply the deadband."""
+        """Read the register blocks, decode them, and apply the deadband."""
         try:
             if not self._client.connected:
                 await self._client.connect()
             if not self._client.connected:
                 msg = f"Cannot connect to {self._host}:{self._port}"
                 raise UpdateFailed(msg)
-            block1 = await self._read(_BLOCK1_START, _BLOCK1_COUNT)
-            block2 = await self._read(_BLOCK2_START, _BLOCK2_COUNT)
+            if not self._identity_read:
+                await self._read_identity()
+            measurement = await self._read(self._meas_base, self._meas_count)
+            energy = await self._read(self._energy_addr, _FLOAT_REGISTERS)
+            export = await self._read_export()
         except ModbusException as err:
             msg = f"Modbus error talking to {self._host}:{self._port}: {err}"
             raise UpdateFailed(msg) from err
 
+        self.export_supported = export is not None
         values: dict[str, float] = {}
         for desc in SENSORS:
-            if desc.register >= _BLOCK2_START:
-                raw = _decode_float(block2, desc.register - _BLOCK2_START)
+            if desc.group == GROUP_ENERGY:
+                raw = _decode_float(energy, 0)
+            elif desc.group == GROUP_EXPORT:
+                if export is None:
+                    continue  # leave the sensor unavailable, don't fail the poll
+                raw = _decode_float(export, 0)
             else:
-                raw = _decode_float(block1, desc.register - _BLOCK1_START)
+                raw = _decode_float(measurement, self._addr[desc.key] - self._meas_base)
             values[desc.key] = self._apply_deadband(desc.key, raw)
         return values
 
@@ -127,12 +164,61 @@ class DDSU666Coordinator(DataUpdateCoordinator[dict[str, float]]):
         result = await self._client.read_holding_registers(
             address,
             count=count,
-            **{self._id_kwarg: self._slave},
+            **{self.id_kwarg: self._slave},
         )
         if result.isError():
             msg = f"Modbus read at 0x{address:04X} returned an error: {result}"
             raise UpdateFailed(msg)
         return result.registers
+
+    async def _read_export(self) -> list[int] | None:
+        """Read the exported-energy register, returning None when unsupported.
+
+        Kept separate from the required reads: a ModbusException (illegal address
+        on an import-only meter), an error response, or an all-ones register
+        leaves the export sensor unavailable without failing the rest of the poll.
+        """
+        try:
+            result = await self._client.read_holding_registers(
+                self._export_addr,
+                count=_FLOAT_REGISTERS,
+                **{self.id_kwarg: self._slave},
+            )
+        except ModbusException:
+            return None
+        if result.isError():
+            return None
+        registers = result.registers
+        if len(registers) < _FLOAT_REGISTERS or all(
+            value == _UNSUPPORTED for value in registers[:_FLOAT_REGISTERS]
+        ):
+            return None
+        return registers
+
+    async def _read_identity(self) -> None:
+        """Read firmware version and meter type once, best-effort.
+
+        The read is flagged even on failure so a meter that does not expose the
+        identity block is not re-probed every poll. The values stay None when
+        unavailable, which DeviceInfo simply omits.
+        """
+        self._identity_read = True
+        try:
+            result = await self._client.read_holding_registers(
+                _IDENTITY_START,
+                count=_IDENTITY_COUNT,
+                **{self.id_kwarg: self._slave},
+            )
+        except ModbusException:
+            return
+        if result.isError() or len(result.registers) <= _METER_TYPE_OFFSET:
+            return
+        firmware = result.registers[_FIRMWARE_OFFSET]
+        meter_type = result.registers[_METER_TYPE_OFFSET]
+        if firmware != _UNSUPPORTED:
+            self.firmware_version = str(firmware)
+        if meter_type != _UNSUPPORTED:
+            self.meter_type = meter_type
 
     def _apply_deadband(self, key: str, raw: float) -> float:
         """Hold the previous value unless the reading moved past the deadband."""

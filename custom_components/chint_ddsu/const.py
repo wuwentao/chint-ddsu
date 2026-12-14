@@ -22,3 +22,8 @@ DEFAULT_SCAN_INTERVAL: Final = 15  # seconds; matches the Home Assistant modbus 
 # homeassistant.const names; only the Modbus slave id and the deadband map are local.
 CONF_SLAVE: Final = "slave"
 CONF_DEADBANDS: Final = "deadbands"
+# Optional per-sensor holding-register address overrides (options flow). Maps a
+# sensor key to the first (high-word) register address; unset keys keep the
+# default from registers.py, so a meter with a different register layout can be
+# retargeted without code changes.
+CONF_REGISTERS: Final = "registers"

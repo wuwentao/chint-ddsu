@@ -17,9 +17,12 @@ class DDSU666Entity(CoordinatorEntity[DDSU666Coordinator]):
     def __init__(self, coordinator: DDSU666Coordinator) -> None:
         """Initialise the shared device info."""
         super().__init__(coordinator)
+        # sw_version comes from the identity register read at first poll; it is
+        # None on meters that do not expose it, which DeviceInfo then omits.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.unique_id)},
             manufacturer=MANUFACTURER,
             model=MODEL,
             name=coordinator.device_name,
+            sw_version=coordinator.firmware_version,
         )

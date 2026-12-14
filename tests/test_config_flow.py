@@ -5,16 +5,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_SCAN_INTERVAL
+from homeassistant.const import CONF_HOST, CONF_SCAN_INTERVAL
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.chint_ddsu.const import CONF_DEADBANDS, DOMAIN
+from custom_components.chint_ddsu.const import CONF_DEADBANDS, CONF_REGISTERS, DOMAIN
 from custom_components.chint_ddsu.registers import SENSORS
 from tests.common import ENTRY_DATA
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from tests.common import FakeModbusClient
 
@@ -126,3 +126,117 @@ async def test_options_flow(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_SCAN_INTERVAL] == 20
     assert result["data"][CONF_DEADBANDS]["voltage"] == 0.5
+
+
+async def test_options_flow_register_override(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The options flow stores per-sensor register-address overrides."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+
+    user_input: dict[str, float] = {CONF_SCAN_INTERVAL: 15}
+    for description in SENSORS:
+        user_input[description.key] = description.deadband
+        user_input[f"reg_{description.key}"] = description.register
+    # Point the imported-energy read at an alternative register.
+    user_input["reg_total_energy"] = 0x4004
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input,
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    registers = result["data"][CONF_REGISTERS]
+    assert registers["total_energy"] == 0x4004
+    # An untouched field keeps the sensor's documented default address.
+    voltage_default = next(d.register for d in SENSORS if d.key == "voltage")
+    assert registers["voltage"] == voltage_default
+
+
+async def test_reconfigure_success(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_config_flow_client: FakeModbusClient,
+    mock_coordinator_client: FakeModbusClient,
+) -> None:
+    """Reconfigure moves the endpoint in place and reloads the entry."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": config_entry.entry_id,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**dict(ENTRY_DATA), CONF_HOST: "192.0.2.20"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data[CONF_HOST] == "192.0.2.20"
+    assert config_entry.unique_id == "192.0.2.20:502:1"
+
+
+async def test_reconfigure_cannot_connect(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_config_flow_client: FakeModbusClient,
+) -> None:
+    """A gateway that does not answer keeps the reconfigure form open."""
+    config_entry.add_to_hass(hass)
+    mock_config_flow_client.connect_result = False
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": config_entry.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**dict(ENTRY_DATA), CONF_HOST: "192.0.2.20"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_reconfigure_already_configured(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Reconfigure refuses to collide with another entry's endpoint."""
+    config_entry.add_to_hass(hass)
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        data={**dict(ENTRY_DATA), CONF_HOST: "192.0.2.20"},
+        options={},
+        unique_id="192.0.2.20:502:1",
+    )
+    other.add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": config_entry.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**dict(ENTRY_DATA), CONF_HOST: "192.0.2.20"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

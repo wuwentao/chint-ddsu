@@ -14,6 +14,7 @@ meter reports today.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Final
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -28,26 +29,39 @@ from homeassistant.const import (
     UnitOfPower,
 )
 
+# Read groups decide how the coordinator fetches each sensor (see coordinator.py):
+#   - MEASUREMENT sensors share one contiguous holding-register block.
+#   - ENERGY is the imported-energy total; its own small read, required.
+#   - EXPORT is the exported-energy total; a separate best-effort read, because a
+#     meter variant that does not implement that register must not fail the poll.
+GROUP_MEASUREMENT: Final = "measurement"
+GROUP_ENERGY: Final = "energy"
+GROUP_EXPORT: Final = "export"
+
 
 @dataclass(frozen=True, kw_only=True)
 class DDSU666SensorEntityDescription(SensorEntityDescription):
     """Describe one DDSU666 register-backed sensor.
 
     ``register`` is the first (high-word) holding-register address; every value
-    occupies that register and the next one. ``deadband`` is the smallest change,
-    in native units, that is allowed to produce a new recorded value: readings
-    that move less than this hold the previous value, so Home Assistant fires no
-    state change and the recorder writes no row. ``precision`` is the number of
-    decimals the held value is rounded to before it is published.
+    occupies that register and the next one. ``group`` selects the read strategy
+    (see the group constants above). ``deadband`` is the smallest change, in
+    native units, that is allowed to produce a new recorded value: readings that
+    move less than this hold the previous value, so Home Assistant fires no state
+    change and the recorder writes no row. ``precision`` is the number of decimals
+    the held value is rounded to before it is published.
     """
 
     register: int
     deadband: float
     precision: int
+    group: str = GROUP_MEASUREMENT
 
 
 # Block 1: instantaneous electrical quantities, 0x2000..0x200F (0x200C/0x200D unused).
-# Block 2: cumulative energy, 0x4000..0x4001.
+# Block 2: cumulative energy registers. 0x4000 = imported (consumed) active
+# energy; 0x400A = exported active energy (populated only on meters wired for
+# bidirectional metering), read best-effort so an import-only meter is unaffected.
 SENSORS: tuple[DDSU666SensorEntityDescription, ...] = (
     DDSU666SensorEntityDescription(
         key="voltage",
@@ -139,6 +153,23 @@ SENSORS: tuple[DDSU666SensorEntityDescription, ...] = (
         key="total_energy",
         translation_key="total_energy",
         register=0x4000,
+        group=GROUP_ENERGY,
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+        precision=2,
+        deadband=0.01,
+    ),
+    # Exported (fed-back) active energy at 0x400A. Read best-effort: on a meter
+    # that does not implement the register the sensor simply stays unavailable,
+    # while total_energy (0x4000) is unaffected. The sign is preserved (not
+    # abs()), so a reverse-metering install reports the true exported total.
+    DDSU666SensorEntityDescription(
+        key="export_energy",
+        translation_key="export_energy",
+        register=0x400A,
+        group=GROUP_EXPORT,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
